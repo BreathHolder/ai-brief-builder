@@ -64,9 +64,9 @@ llm:
     claude-haiku-4-5-20251001: [1.00, 5.00]
 
 audio:
-  provider: openai            # openai today; the provider layer is pluggable for a later switch
-  model: gpt-4o-mini-tts
-  sunset: 2027-01-06          # OpenAI shuts this model down then; show notes warn 30 days ahead
+  provider: openai-realtime   # WebSocket Realtime API; not the old /audio/speech endpoint
+  model: gpt-realtime-2.1-mini
+  sunset: null                # no announced shutdown for this model
   voices:                     # try alternatives with: briefing voice-sample --voices cedar,marin,ash,coral
     lead: cedar
     counterpoint: marin
@@ -84,7 +84,7 @@ audio:
   loudness_lufs: -16          # podcast loudness standard
   bitrate: 128k
   concurrency: 4              # parallel TTS requests
-  price_per_minute: 0.02      # USD, for the budget check; OpenAI estimates ~0.015, real-world runs higher
+  price_per_minute: 0.04      # USD estimate incl. margin over ~0.024/min audio output; measure real usage
   intro_sting: null           # optional path to an audio file played before the episode
   outro_sting: null
 

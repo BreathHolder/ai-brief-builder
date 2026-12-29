@@ -17,6 +17,7 @@ dependencies = [
   "langdetect>=1.0.9",
   "anthropic>=1.0",
   "openai>=2.0",
+  "websockets>=14.0",
 ]
 
 [project.optional-dependencies]

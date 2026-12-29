@@ -7,7 +7,7 @@ from typing import Protocol
 
 from briefing.config import AppConfig
 
-MAX_CHARS = 1500  # comfortably inside gpt-4o-mini-tts's 2,000-token input limit
+MAX_CHARS = 1500  # bounded script chunks keep requests and retries manageable
 
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
@@ -68,6 +68,14 @@ class OpenAITTS:
 def make_provider(config: AppConfig) -> TTSProvider:
     """Factory, patched in tests."""
     provider = config.settings.audio.provider
+    if provider == "openai-realtime":
+        from briefing.audio.realtime import OpenAIRealtimeTTS
+
+        if not config.settings.audio.model.startswith("gpt-realtime"):
+            raise ValueError("audio.provider openai-realtime requires a gpt-realtime model")
+        return OpenAIRealtimeTTS(config)
     if provider == "openai":
+        if config.settings.audio.model.startswith("gpt-realtime"):
+            raise ValueError("Realtime models require audio.provider: openai-realtime")
         return OpenAITTS(config)
     raise ValueError(f"unknown audio provider: {provider}")

@@ -181,24 +181,73 @@ completely different profile.
 
 ## Audio (Phase 3)
 
-- **Voices:** OpenAI `gpt-4o-mini-tts`. Alex (lead) is `cedar`, Jordan
-  (counterpoint) is `marin`; each line is sent with its role's delivery
-  instructions from `audio.style`. Other voices: alloy, ash, ballad, coral,
-  echo, fable, nova, onyx, sage, shimmer, verse.
+- **Voices:** OpenAI `gpt-realtime-2.1-mini` via the Realtime WebSocket API.
+  Alex (lead) is `cedar`, Jordan (counterpoint) is `marin`; the provider starts
+  an isolated session for each script chunk with that role's delivery style.
+  Sample both voices before deploying: the same voice names do not guarantee
+  identical delivery across models.
 - **Assembly:** lines are stitched with short pauses (longer between
   segments), loudness-normalised to -16 LUFS and encoded to 128k MP3 with ID3
   tags and a chapter per story.
-- **Cache:** every rendered line is cached by its text, voice and style, so
-  `--from synthesise` followed by audio only pays for lines that changed.
+- **Cache:** chunks are keyed by provider, model, text, voice and style. Old
+  Speech API cache entries are not reused for the Realtime model. Only a
+  completed response with nonempty, valid 24 kHz PCM and a matching transcript
+  is cached. A disconnected or failed request stops the stage; resume from
+  audio to reuse successfully rendered chunks.
+- **Transcript guard:** the Realtime model is not a dedicated text reader and
+  may paraphrase. Its returned transcript is compared with the script,
+  ignoring ordinary sentence punctuation and case but retaining words,
+  numbers, negative signs, units, and symbols. A mismatch stops the chunk
+  rather than silently publishing changed claims. Equivalent spoken forms may
+  also be rejected, and the generated transcript is not independent proof of
+  what the audio says. Listen to samples and check names and numbers before
+  deploying. If a mismatch occurs, review/revise the script and rerun; do not
+  bypass the guard just to get a completed episode.
 - **Budget:** before rendering, projected spend (LLM so far + audio estimate)
-  is checked against `budget.max_usd_per_episode`; over budget means no audio
-  is rendered and the run stops with a clear message. Expect about
-  $0.45–0.60 of audio per 30-minute episode.
-- **Model sunset:** OpenAI shuts down `gpt-4o-mini-tts` on 2027-01-06. From 30
-  days before, the log and show notes warn you. The provider layer
-  (`briefing/audio/providers.py`) is where a replacement plugs in.
+  is checked against `budget.max_usd_per_episode`. The new model's published
+  audio output price and typical token rate imply about $0.024/minute for
+  speech alone; the $0.04/minute estimate includes a margin for text/reasoning
+  and other usage. A 30-minute audio estimate is $1.20, within the existing
+  $3 cap with typical LLM spend. This remains an estimate, not a hard billing
+  cap; check real usage after the first run.
+- **Model sunset:** OpenAI retires the old Speech API models Jan. 6, 2027.
+  Realtime requires a different API workflow, not just a model name
+  ([migration guide](https://developers.openai.com/api/docs/guides/text-to-speech)).
+  The legacy `openai` provider remains for old configurations only.
 - **Stings:** set `audio.intro_sting` / `audio.outro_sting` to any audio file
   to bookend the episode.
+
+### Upgrading an existing installation
+
+Before merging/deploying, check that your API account has access to
+`gpt-realtime-2.1-mini` and that local edits to `config/config.yaml` are preserved.
+On the podcast host, after updating the checkout, activate the existing virtual
+environment and install the new dependency:
+
+```bash
+python -m pip install -e '.[dev]'
+pytest -q
+briefing check
+```
+
+If you manage a local config separately, set only these audio entries
+(leave the existing voices, feed URL, schedule, keys and budget intact):
+
+```yaml
+audio:
+  provider: openai-realtime
+  model: gpt-realtime-2.1-mini
+  sunset: null
+  price_per_minute: 0.04
+```
+
+Run `briefing voice-sample` using that config. This makes two small paid
+requests and writes sample MP3s without publishing an episode. Listen to both
+and compare to the sample script in `briefing/cli.py`; verify actual billing and
+the model's rate limits in your account. Then run the normal weekly pipeline
+when ready. Existing public episodes, timer, and podcast URL need no change.
+Do not use `--force` to test sound on an existing published episode; the sample
+command avoids touching the feed.
 
 ## Delivery (Phase 4)
 

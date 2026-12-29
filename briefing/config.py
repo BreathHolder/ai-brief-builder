@@ -120,8 +120,8 @@ class PauseConfig(BaseModel):
 
 
 class AudioConfig(BaseModel):
-    provider: Literal["openai"]
-    model: str = "gpt-4o-mini-tts"
+    provider: Literal["openai", "openai-realtime"]
+    model: str = "gpt-4o-mini-tts"  # legacy default for old configurations
     sunset: date | None = None
     voices: RolesConfig
     style: RolesConfig
@@ -132,6 +132,19 @@ class AudioConfig(BaseModel):
     price_per_minute: float = Field(default=0.02, ge=0)
     intro_sting: str | None = None
     outro_sting: str | None = None
+
+    @model_validator(mode="after")
+    def _provider_model(self) -> "AudioConfig":
+        if self.provider == "openai-realtime":
+            if "model" not in self.model_fields_set:
+                self.model = "gpt-realtime-2.1-mini"
+            if "price_per_minute" not in self.model_fields_set:
+                self.price_per_minute = 0.04
+            if not self.model.startswith("gpt-realtime"):
+                raise ValueError("audio.provider openai-realtime requires a gpt-realtime model")
+        elif self.model.startswith("gpt-realtime"):
+            raise ValueError("Realtime models require audio.provider: openai-realtime")
+        return self
 
 
 class BudgetConfig(BaseModel):
