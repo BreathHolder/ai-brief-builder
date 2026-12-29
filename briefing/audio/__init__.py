@@ -111,7 +111,11 @@ def run(ctx: RunContext, inputs: dict[str, Any]) -> dict[str, Any]:
 
         def render(item: tuple[str, tuple[str, str]]) -> float:
             key, (text, role) = item
-            data = provider.synthesize(text, voices[role], styles[role])
+            try:
+                data = provider.synthesize(text, voices[role], styles[role])
+            except Exception:
+                ctx.log(f"audio chunk failed: {role}, cache key {key[:12]}", logging.ERROR)
+                raise
             if not data:
                 raise RuntimeError(f"empty audio for: {text[:60]}...")
             tmp = cache_dir / f"{key}.tmp"
@@ -119,11 +123,16 @@ def run(ctx: RunContext, inputs: dict[str, Any]) -> dict[str, Any]:
             tmp.replace(cache_dir / f"{key}.pcm")
             return pcm.duration_s(data)
 
+        # Bound queued work: a model/validation failure should not trigger
+        # a whole episode's worth of further paid requests.
+        jobs = list(todo.items())
         with ThreadPoolExecutor(max_workers=audio.concurrency) as pool:
-            for n, secs in enumerate(pool.map(render, todo.items()), 1):
-                rendered_seconds += secs
-                if n % 20 == 0 or n == len(todo):
-                    ctx.log(f"rendered {n}/{len(todo)} chunks")
+            for start in range(0, len(jobs), audio.concurrency):
+                batch = jobs[start:start + audio.concurrency]
+                for n, secs in enumerate(pool.map(render, batch), start + 1):
+                    rendered_seconds += secs
+                    if n % 20 == 0 or n == len(todo):
+                        ctx.log(f"rendered {n}/{len(todo)} chunks")
 
     # Assemble with pauses and chapter marks.
     parts: list[bytes] = []
